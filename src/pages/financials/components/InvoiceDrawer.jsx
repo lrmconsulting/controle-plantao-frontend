@@ -17,6 +17,7 @@ import DeleteOutlineIcon      from '@mui/icons-material/DeleteOutlined'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoicesApi } from '@/api/financials'
 import { institutionsApi } from '@/api/institutions'
+import { invoiceGrossValue } from '../invoiceValues'
 
 /* ─── helpers ─── */
 function currency(v) {
@@ -62,6 +63,10 @@ const step0Schema = z.object({
 const setNFSchema = z.object({
   nf_number:  z.string().min(1, 'Número da NF obrigatório'),
   issue_date: z.string().optional(),
+  tax_value:  z.string().optional().refine(
+    (v) => !v || (!Number.isNaN(parseFloat(v)) && parseFloat(v) >= 0),
+    'Informe um valor válido',
+  ),
 })
 
 /* ─── helper: "esta entrada está selecionada?" ─── */
@@ -490,8 +495,13 @@ export default function InvoiceDrawer({
   /* ── setNF form ── */
   const setNFForm = useForm({
     resolver: zodResolver(setNFSchema),
-    defaultValues: { nf_number: '', issue_date: '' },
+    defaultValues: { nf_number: '', issue_date: '', tax_value: '' },
   })
+
+  const watchTax   = setNFForm.watch('tax_value')
+  const grossValue = invoiceGrossValue(invoice)
+  const taxValue   = parseFloat(watchTax || 0) || 0
+  const netValue   = grossValue - taxValue
 
   /* ── Reset ao abrir ── */
   useEffect(() => {
@@ -508,7 +518,11 @@ export default function InvoiceDrawer({
         (invoice.extra_items || []).map((e) => ({ description: e.description, value: String(e.value) }))
       )
     } else if (isSetNF) {
-      setNFForm.reset({ nf_number: invoice?.nf_number || '', issue_date: '' })
+      setNFForm.reset({
+        nf_number:  invoice?.nf_number || '',
+        issue_date: '',
+        tax_value:  invoice?.tax_value != null && parseFloat(invoice.tax_value) > 0 ? String(invoice.tax_value) : '',
+      })
     }
   }, [open, mode, invoice])
 
@@ -609,8 +623,17 @@ export default function InvoiceDrawer({
   }
 
   function handleSetNF(data) {
+    const tax = parseFloat(data.tax_value || 0) || 0
+    if (tax > grossValue) {
+      setNFForm.setError('tax_value', { message: 'Impostos não podem ser maiores que o valor do serviço' })
+      return
+    }
     setServerError(null)
-    setNFMutation.mutate(data)
+    setNFMutation.mutate({
+      nf_number:  data.nf_number,
+      issue_date: data.issue_date || undefined,
+      tax_value:  tax.toFixed(2),
+    })
   }
 
   /* ── Título / ícone / step indicator ── */
@@ -847,9 +870,9 @@ export default function InvoiceDrawer({
         >
           {invoice && (
             <Box sx={{ p: 2, borderRadius: '8px', bgcolor: '#f8fafc', border: '1px solid', borderColor: 'divider' }}>
-              <Typography variant="caption" color="text.secondary" display="block">Valor da fatura</Typography>
+              <Typography variant="caption" color="text.secondary" display="block">Valor total do serviço</Typography>
               <Typography variant="h5" fontWeight={700} color="primary.main">
-                {currency(invoice.total_value)}
+                {currency(grossValue)}
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 {invoice.shift_count} plantão{invoice.shift_count !== 1 ? 'ões' : ''}
@@ -877,6 +900,39 @@ export default function InvoiceDrawer({
             slotProps={{ inputLabel: { shrink: true } }}
             helperText="Se não informada, usa a data de hoje"
           />
+
+          <TextField
+            label="Impostos (R$)"
+            type="number"
+            placeholder="0,00"
+            {...setNFForm.register('tax_value')}
+            error={!!setNFForm.formState.errors.tax_value}
+            helperText={setNFForm.formState.errors.tax_value?.message || 'Valor descontado de impostos nesta nota (ISS, IRRF, PIS/COFINS/CSLL...)'}
+            slotProps={{
+              input: { startAdornment: <InputAdornment position="start">R$</InputAdornment> },
+              htmlInput: { min: 0, step: '0.01' },
+            }}
+          />
+
+          {invoice && (
+            <Box sx={{ p: 2, borderRadius: '8px', bgcolor: 'primary.50', border: '1px solid', borderColor: 'primary.200', display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                <Typography variant="body2" color="text.secondary">Total do serviço</Typography>
+                <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{currency(grossValue)}</Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                <Typography variant="body2" color="text.secondary">(−) Impostos</Typography>
+                <Typography variant="body2" color="error.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>{currency(taxValue)}</Typography>
+              </Box>
+              <Divider sx={{ my: 0.5 }} />
+              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                <Typography variant="body2" fontWeight={700}>Valor líquido da NF / a receber</Typography>
+                <Typography variant="body2" fontWeight={800} color={netValue < 0 ? 'error.main' : 'primary.main'} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                  {currency(netValue)}
+                </Typography>
+              </Box>
+            </Box>
+          )}
 
           {serverError && <Alert severity="error" sx={{ borderRadius: '6px' }}>{serverError}</Alert>}
         </Box>

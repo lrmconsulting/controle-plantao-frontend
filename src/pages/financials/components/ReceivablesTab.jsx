@@ -24,6 +24,7 @@ import UndoIcon                    from '@mui/icons-material/Undo'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { invoicesApi } from '@/api/financials'
 import InvoiceDrawer from './InvoiceDrawer'
+import { invoiceNetValue, invoiceGrossValue, invoiceTaxValue, invoiceHasTax } from '../invoiceValues'
 
 /* ─── helpers ─── */
 const MONTHS_PT = [
@@ -126,7 +127,7 @@ function PipelineCard({ invoice, last, onSetNF, onCancelNF, onConfirmPayment, on
         </Box>
         <Typography variant="body2" fontWeight={700} color="primary.main"
           sx={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0, lineHeight: 1.3 }}>
-          {currency(invoice.total_value)}
+          {currency(invoiceNetValue(invoice))}
         </Typography>
       </Box>
 
@@ -135,6 +136,11 @@ function PipelineCard({ invoice, last, onSetNF, onCancelNF, onConfirmPayment, on
         {invoice.nf_number && (
           <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
             NF {invoice.nf_number}
+          </Typography>
+        )}
+        {invoiceHasTax(invoice) && (
+          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+            Bruto {currency(invoiceGrossValue(invoice))} − impostos {currency(invoiceTaxValue(invoice))}
           </Typography>
         )}
         {isOverdue && invoice.expected_payment_date && (
@@ -211,7 +217,7 @@ function PipelineCard({ invoice, last, onSetNF, onCancelNF, onConfirmPayment, on
 
 /** Coluna do kanban */
 function PipelineColumn({ title, icon, accentColor, bgColor, invoices, emptyMessage, onSetNF, onCancelNF, onConfirmPayment, onCancelPayment, onDefer, onCancel, onEdit, confirmingId, cancellingId, deferringId, cancellingPaymentId }) {
-  const total = invoices.reduce((s, inv) => s + parseFloat(inv.total_value || 0), 0)
+  const total = invoices.reduce((s, inv) => s + invoiceNetValue(inv), 0)
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 180 }}>
@@ -377,10 +383,15 @@ function InvoiceCard({ invoice, onSetNF, onCancelNF, onConfirmPayment, onCancelP
 
         <Box sx={{ display: 'flex', gap: 2.5, flexWrap: 'wrap' }}>
           <Box>
-            <Typography variant="caption" color="text.secondary" display="block">Valor</Typography>
+            <Typography variant="caption" color="text.secondary" display="block">{invoiceHasTax(invoice) ? 'Valor líquido' : 'Valor'}</Typography>
             <Typography variant="body2" fontWeight={700} color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-              {currency(invoice.total_value)}
+              {currency(invoiceNetValue(invoice))}
             </Typography>
+            {invoiceHasTax(invoice) && (
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '0.65rem' }}>
+                Bruto {currency(invoiceGrossValue(invoice))} − impostos {currency(invoiceTaxValue(invoice))}
+              </Typography>
+            )}
           </Box>
           <Box>
             <Typography variant="caption" color="text.secondary" display="block">Plantões</Typography>
@@ -592,7 +603,7 @@ function generatePrintHTML(timeline) {
         <td style="color:${statusColors[inv.status] || '#64748b'};font-weight:600">${statusLabels[inv.status] || inv.status}</td>
         <td>${inv.nf_number || '—'}</td>
         <td style="text-align:center">${inv.shift_count}</td>
-        <td style="text-align:right;font-weight:700">${fmt(parseFloat(inv.total_value || 0))}</td>
+        <td style="text-align:right;font-weight:700">${fmt(invoiceNetValue(inv))}</td>
         <td>${inv.expected_payment_date ? fmtDate(inv.expected_payment_date) : '—'}</td>
         <td>${inv.payment?.received_date ? fmtDate(inv.payment.received_date) : '—'}</td>
       </tr>`)

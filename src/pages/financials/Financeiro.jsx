@@ -25,6 +25,7 @@ import { invoicesApi }    from '@/api/financials'
 import InvoiceDrawer   from './components/InvoiceDrawer'
 import ReceivablesTab  from './components/ReceivablesTab'
 import ReportsTab      from './components/ReportsTab'
+import { invoiceNetValue, invoiceGrossValue, invoiceTaxValue, invoiceHasTax } from './invoiceValues'
 
 /* ─── helpers ─── */
 const MONTHS_PT = [
@@ -175,10 +176,15 @@ function InvoiceCard({ invoice, onSetNF, onCancelNF, onConfirmPayment, onCancelP
       <Box sx={{ px: 2, py: 1.5 }}>
         <Box sx={{ display: 'flex', gap: { xs: 2, sm: 3 }, flexWrap: 'wrap', mb: 1.5 }}>
           <Box>
-            <Typography variant="caption" color="text.secondary" display="block">Valor total</Typography>
+            <Typography variant="caption" color="text.secondary" display="block">{invoiceHasTax(invoice) ? 'Valor líquido' : 'Valor total'}</Typography>
             <Typography variant="body1" fontWeight={700} color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-              {currency(invoice.total_value)}
+              {currency(invoiceNetValue(invoice))}
             </Typography>
+            {invoiceHasTax(invoice) && (
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '0.65rem' }}>
+                Bruto {currency(invoiceGrossValue(invoice))} − impostos {currency(invoiceTaxValue(invoice))}
+              </Typography>
+            )}
           </Box>
           <Box>
             <Typography variant="caption" color="text.secondary" display="block">Plantões</Typography>
@@ -443,8 +449,8 @@ export default function Financeiro() {
 
   /* ── Resumo ── */
   const totalPrevisto = useMemo(() => (summary||[]).reduce((s,i) => s + parseFloat(i.total_value||0), 0), [summary])
-  const totalFaturado = useMemo(() => (invoices||[]).filter(i=>i.status!=='cancelled').reduce((s,i) => s + parseFloat(i.total_value||0), 0), [invoices])
-  const totalRecebido = useMemo(() => (invoices||[]).filter(i=>i.status==='paid').reduce((s,i) => s + parseFloat(i.total_value||0), 0), [invoices])
+  const totalFaturado = useMemo(() => (invoices||[]).filter(i=>i.status!=='cancelled').reduce((s,i) => s + invoiceNetValue(i), 0), [invoices])
+  const totalRecebido = useMemo(() => (invoices||[]).filter(i=>i.status==='paid').reduce((s,i) => s + invoiceNetValue(i), 0), [invoices])
   const aReceber = totalFaturado - totalRecebido
 
   /* ── Consolidado agrupado ── */
